@@ -1,5 +1,8 @@
-[package]
-name = "process-simulator"
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/stub", "crates/app"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
