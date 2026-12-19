@@ -1,0 +1,11 @@
+[package]
+name = "process-simulator-core"
+description = "Headless core of the process simulator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+tempfile = "3"
