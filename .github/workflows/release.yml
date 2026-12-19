@@ -1,0 +1,22 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Copy-Item target/release/process-simulator.exe .
+          (Get-FileHash process-simulator.exe -Algorithm SHA256).Hash | Out-File sha256.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            process-simulator.exe
+            sha256.txt
