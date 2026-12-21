@@ -8,6 +8,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     Io(std::io::Error),
     UnknownSession(SessionId),
+    InvalidCatalog(serde_json::Error),
 }
 
 impl fmt::Display for Error {
@@ -15,6 +16,7 @@ impl fmt::Display for Error {
         match self {
             Error::Io(e) => write!(f, "{e}"),
             Error::UnknownSession(id) => write!(f, "no active session {}", id.0),
+            Error::InvalidCatalog(e) => write!(f, "invalid catalog: {e}"),
         }
     }
 }
@@ -23,6 +25,7 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Error::Io(e) => Some(e),
+            Error::InvalidCatalog(e) => Some(e),
             Error::UnknownSession(_) => None,
         }
     }

@@ -1,0 +1,55 @@
+[
+  {
+    "id": "1",
+    "name": "Alpha Quest",
+    "aliases": ["AQ Online"],
+    "executables": [
+      { "is_launcher": false, "name": "alphaquest.exe", "os": "win32" },
+      { "is_launcher": false, "name": "alphaquest-dx12.exe", "os": "win32" }
+    ]
+  },
+  {
+    "id": "2",
+    "name": "Mac Only Game",
+    "executables": [
+      { "is_launcher": false, "name": "Mac Only Game.app", "os": "darwin" },
+      { "is_launcher": false, "name": "maconly", "os": "linux" }
+    ]
+  },
+  {
+    "id": "3",
+    "name": "Launcher Only Game",
+    "executables": [
+      { "is_launcher": true, "name": "launcheronly-launcher.exe", "os": "win32" }
+    ]
+  },
+  {
+    "id": "4",
+    "name": "Launched Game",
+    "aliases": ["Zeta Legends"],
+    "executables": [
+      { "is_launcher": true, "name": "launchedgame-launcher.exe", "os": "win32" },
+      { "is_launcher": false, "name": "launchedgame.exe", "os": "win32" },
+      { "is_launcher": false, "name": "launchedgame-mac", "os": "darwin" }
+    ]
+  },
+  {
+    "id": "5",
+    "name": "No Executables Game"
+  },
+  {
+    "id": "6",
+    "name": "Beta Quest Reloaded",
+    "executables": [
+      { "name": "betaquest.exe", "os": "win32" }
+    ]
+  },
+  {
+    "id": "7",
+    "name": "Gamma Ray",
+    "aliases": ["Quest of Rays", "GR"],
+    "executables": [
+      { "is_launcher": false, "name": "bin/gammaray.exe", "os": "win32", "arguments": "-windowed" }
+    ]
+  }
+]
