@@ -1,0 +1,61 @@
+#![allow(dead_code)]
+
+use std::path::{Path, PathBuf};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+fn running_processes() -> Vec<(String, Option<PathBuf>)> {
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_exe(UpdateKind::Always),
+    );
+    system
+        .processes()
+        .values()
+        .map(|p| {
+            (
+                p.name().to_string_lossy().into_owned(),
+                p.exe().map(Path::to_path_buf),
+            )
+        })
+        .collect()
+}
+
+pub fn is_running(image_name: &str, exe_path: &Path) -> bool {
+    running_processes().iter().any(|(name, exe)| {
+        name.eq_ignore_ascii_case(image_name) && exe.as_deref() == Some(exe_path)
+    })
+}
+
+pub fn eventually(condition: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if condition() {
+            return true;
+        }
+        sleep(Duration::from_millis(50));
+    }
+    condition()
+}
+
+pub fn kill_processes_running(exe_path: &Path) {
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_exe(UpdateKind::Always),
+    );
+    for process in system.processes().values() {
+        if process.exe() == Some(exe_path) {
+            process.kill();
+        }
+    }
+    assert!(eventually(|| !is_running(
+        &exe_path.file_name().unwrap().to_string_lossy(),
+        exe_path
+    )));
+}

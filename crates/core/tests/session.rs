@@ -1,46 +1,10 @@
-use std::path::{Path, PathBuf};
-use std::thread::sleep;
-use std::time::{Duration, Instant};
+mod common;
 
+use std::path::PathBuf;
+
+use common::{eventually, is_running};
 use process_simulator_core::{KnownGame, Simulator};
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tempfile::TempDir;
-
-fn running_processes() -> Vec<(String, Option<PathBuf>)> {
-    let mut system = System::new();
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::All,
-        true,
-        ProcessRefreshKind::nothing().with_exe(UpdateKind::Always),
-    );
-    system
-        .processes()
-        .values()
-        .map(|p| {
-            (
-                p.name().to_string_lossy().into_owned(),
-                p.exe().map(Path::to_path_buf),
-            )
-        })
-        .collect()
-}
-
-fn is_running(image_name: &str, exe_path: &Path) -> bool {
-    running_processes().iter().any(|(name, exe)| {
-        name.eq_ignore_ascii_case(image_name) && exe.as_deref() == Some(exe_path)
-    })
-}
-
-fn eventually(condition: impl Fn() -> bool) -> bool {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while Instant::now() < deadline {
-        if condition() {
-            return true;
-        }
-        sleep(Duration::from_millis(50));
-    }
-    condition()
-}
 
 const IMAGE_NAME: &str = "tracer-game.exe";
 

@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::PathBuf;
 
 use crate::session::SessionId;
 
@@ -9,6 +10,9 @@ pub enum Error {
     Io(std::io::Error),
     UnknownSession(SessionId),
     InvalidCatalog(serde_json::Error),
+    Collision(PathBuf),
+    InvalidManifest(PathBuf),
+    InvalidExecutableName(String),
 }
 
 impl fmt::Display for Error {
@@ -17,6 +21,19 @@ impl fmt::Display for Error {
             Error::Io(e) => write!(f, "{e}"),
             Error::UnknownSession(id) => write!(f, "no active session {}", id.0),
             Error::InvalidCatalog(e) => write!(f, "invalid catalog: {e}"),
+            Error::InvalidManifest(path) => write!(
+                f,
+                "the manifest {} is unreadable; delete it to continue (files the app created earlier will then have to be removed by hand)",
+                path.display()
+            ),
+            Error::InvalidExecutableName(name) => {
+                write!(f, "the executable name {name:?} cannot be used as a file path")
+            }
+            Error::Collision(path) => write!(
+                f,
+                "{} already exists and is not recorded as created by this app; it was left untouched",
+                path.display()
+            ),
         }
     }
 }
@@ -26,7 +43,10 @@ impl std::error::Error for Error {
         match self {
             Error::Io(e) => Some(e),
             Error::InvalidCatalog(e) => Some(e),
-            Error::UnknownSession(_) => None,
+            Error::UnknownSession(_)
+            | Error::Collision(_)
+            | Error::InvalidManifest(_)
+            | Error::InvalidExecutableName(_) => None,
         }
     }
 }
