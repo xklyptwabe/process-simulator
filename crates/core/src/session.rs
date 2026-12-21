@@ -1,14 +1,11 @@
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::catalog::KnownGame;
 use crate::error::{Error, Result};
-use crate::stub::STUB_EXE;
-use crate::stub_root::stub_path;
+use crate::stub_root::StubRoot;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SessionId(pub u64);
@@ -28,7 +25,7 @@ struct Session {
 }
 
 pub struct Simulator {
-    stub_root: PathBuf,
+    stub_root: StubRoot,
     sessions: BTreeMap<SessionId, Session>,
     next_id: u64,
 }
@@ -36,28 +33,14 @@ pub struct Simulator {
 impl Simulator {
     pub fn new(stub_root: impl AsRef<Path>) -> Self {
         Self {
-            stub_root: stub_root.as_ref().to_path_buf(),
+            stub_root: StubRoot::new(stub_root),
             sessions: BTreeMap::new(),
             next_id: 1,
         }
     }
 
     pub fn start_session(&mut self, game: &KnownGame) -> Result<SessionId> {
-        let stub_file = stub_path(&self.stub_root, game);
-        if let Some(dir) = stub_file.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        // create_new: never overwrite a file we did not create.
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&stub_file)?;
-        if let Err(e) = file.write_all(STUB_EXE) {
-            drop(file);
-            let _ = fs::remove_file(&stub_file);
-            return Err(e.into());
-        }
-        drop(file);
+        let stub_file = self.stub_root.place_stub(game)?;
         // Null stdio so the Stub does not keep the caller's pipes open.
         let spawned = Command::new(&stub_file)
             .stdin(Stdio::null())
@@ -67,7 +50,7 @@ impl Simulator {
         let process = match spawned {
             Ok(process) => process,
             Err(e) => {
-                let _ = fs::remove_file(&stub_file);
+                let _ = self.stub_root.remove_stub(&stub_file);
                 return Err(e.into());
             }
         };
@@ -88,7 +71,16 @@ impl Simulator {
 
     pub fn stop_session(&mut self, id: SessionId) -> Result<()> {
         let session = self.sessions.remove(&id).ok_or(Error::UnknownSession(id))?;
-        session.end()
+        session.end(&self.stub_root)
+    }
+
+    pub fn clean_up_leftovers(&self) -> Result<()> {
+        let active: Vec<PathBuf> = self
+            .sessions
+            .values()
+            .map(|s| s.stub_file.clone())
+            .collect();
+        self.stub_root.clean_up_leftovers(&active)
     }
 
     pub fn sessions(&self) -> Vec<SessionInfo> {
@@ -104,19 +96,18 @@ impl Simulator {
 }
 
 impl Session {
-    fn end(mut self) -> Result<()> {
+    fn end(mut self, stub_root: &StubRoot) -> Result<()> {
         let _ = self.process.kill();
         // Windows cannot delete a running executable.
         self.process.wait()?;
-        fs::remove_file(&self.stub_file)?;
-        Ok(())
+        stub_root.remove_stub(&self.stub_file)
     }
 }
 
 impl Drop for Simulator {
     fn drop(&mut self) {
         for session in std::mem::take(&mut self.sessions).into_values() {
-            let _ = session.end();
+            let _ = session.end(&self.stub_root);
         }
     }
 }
