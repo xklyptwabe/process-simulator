@@ -1,5 +1,6 @@
 pub mod catalog;
 pub mod error;
+mod job;
 pub mod session;
 pub mod stub;
 pub mod stub_root;

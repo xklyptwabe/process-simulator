@@ -1,8 +1,10 @@
 mod common;
 
 use std::path::PathBuf;
+use std::thread::sleep;
+use std::time::Duration;
 
-use common::{eventually, is_running};
+use common::{count_running, eventually, is_running, kill_processes_running};
 use process_simulator_core::{KnownGame, Simulator};
 use tempfile::TempDir;
 
@@ -14,6 +16,16 @@ fn game() -> KnownGame {
 
 fn expected_stub_path(stub_root: &TempDir) -> PathBuf {
     stub_root.path().join("Tracer Game").join(IMAGE_NAME)
+}
+
+const OTHER_IMAGE_NAME: &str = "other-game.exe";
+
+fn other_game() -> KnownGame {
+    KnownGame::new("Other Game", OTHER_IMAGE_NAME)
+}
+
+fn other_stub_path(stub_root: &TempDir) -> PathBuf {
+    stub_root.path().join("Other Game").join(OTHER_IMAGE_NAME)
 }
 
 #[test]
@@ -68,4 +80,88 @@ fn starting_a_session_never_overwrites_a_file_it_did_not_create() {
     assert_eq!(std::fs::read(&foreign).unwrap(), b"someone else's file");
     assert!(simulator.sessions().is_empty());
     assert!(!is_running(IMAGE_NAME, &foreign));
+}
+
+#[test]
+fn starting_a_game_that_already_has_a_session_returns_that_session() {
+    let stub_root = TempDir::new().unwrap();
+    let mut simulator = Simulator::new(stub_root.path());
+    let expected = expected_stub_path(&stub_root);
+    let first = simulator.start_session(&game()).unwrap();
+    assert!(eventually(|| is_running(IMAGE_NAME, &expected)));
+
+    let second = simulator.start_session(&game()).unwrap();
+
+    assert_eq!(second, first);
+    assert_eq!(simulator.sessions().len(), 1);
+    assert_eq!(count_running(&expected), 1, "no new process was started");
+
+    let variant = KnownGame::new("Tracer Game", "variant.exe");
+    assert_eq!(simulator.start_session(&variant).unwrap(), first);
+    assert!(!stub_root
+        .path()
+        .join("Tracer Game")
+        .join("variant.exe")
+        .exists());
+}
+
+#[test]
+fn sessions_for_different_games_run_in_parallel_and_are_listed_with_elapsed_time() {
+    let stub_root = TempDir::new().unwrap();
+    let mut simulator = Simulator::new(stub_root.path());
+    let other_stub = other_stub_path(&stub_root);
+
+    let first = simulator.start_session(&game()).unwrap();
+    sleep(Duration::from_millis(200));
+    let second = simulator.start_session(&other_game()).unwrap();
+
+    assert!(eventually(|| {
+        is_running(IMAGE_NAME, &expected_stub_path(&stub_root))
+            && is_running(OTHER_IMAGE_NAME, &other_stub)
+    }));
+    let sessions = simulator.sessions();
+    let listed: Vec<_> = sessions
+        .iter()
+        .map(|s| (s.id, s.game_name.as_str()))
+        .collect();
+    assert_eq!(listed, [(first, "Tracer Game"), (second, "Other Game")]);
+    assert!(sessions[0].elapsed >= sessions[1].elapsed + Duration::from_millis(200));
+    sleep(Duration::from_millis(100));
+    assert!(simulator.sessions()[1].elapsed >= sessions[1].elapsed + Duration::from_millis(100));
+}
+
+#[test]
+fn shutting_down_the_core_stops_every_session() {
+    let stub_root = TempDir::new().unwrap();
+    let mut simulator = Simulator::new(stub_root.path());
+    let first_stub = expected_stub_path(&stub_root);
+    let other_stub = other_stub_path(&stub_root);
+    simulator.start_session(&game()).unwrap();
+    simulator.start_session(&other_game()).unwrap();
+    assert!(eventually(|| {
+        is_running(IMAGE_NAME, &first_stub) && is_running(OTHER_IMAGE_NAME, &other_stub)
+    }));
+
+    drop(simulator);
+
+    assert!(eventually(|| {
+        !is_running(IMAGE_NAME, &first_stub) && !is_running(OTHER_IMAGE_NAME, &other_stub)
+    }));
+    assert!(!first_stub.exists() && !other_stub.exists());
+}
+
+#[test]
+fn a_session_whose_stub_was_ended_from_outside_is_no_longer_active() {
+    let stub_root = TempDir::new().unwrap();
+    let mut simulator = Simulator::new(stub_root.path());
+    let expected = expected_stub_path(&stub_root);
+    let first = simulator.start_session(&game()).unwrap();
+    assert!(eventually(|| is_running(IMAGE_NAME, &expected)));
+    kill_processes_running(&expected);
+
+    assert!(simulator.sessions().is_empty());
+    assert!(!expected.exists(), "its Stub file is removed");
+    let second = simulator.start_session(&game()).unwrap();
+    assert_ne!(second, first);
+    assert!(eventually(|| is_running(IMAGE_NAME, &expected)));
 }

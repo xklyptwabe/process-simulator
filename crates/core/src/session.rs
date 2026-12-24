@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::catalog::KnownGame;
 use crate::error::{Error, Result};
+use crate::job::KillOnCloseJob;
 use crate::stub_root::StubRoot;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -28,6 +29,7 @@ pub struct Simulator {
     stub_root: StubRoot,
     sessions: BTreeMap<SessionId, Session>,
     next_id: u64,
+    job: Option<KillOnCloseJob>,
 }
 
 impl Simulator {
@@ -36,22 +38,26 @@ impl Simulator {
             stub_root: StubRoot::new(stub_root),
             sessions: BTreeMap::new(),
             next_id: 1,
+            job: None,
         }
     }
 
     pub fn start_session(&mut self, game: &KnownGame) -> Result<SessionId> {
+        self.end_exited_sessions();
+        let existing = self
+            .sessions
+            .iter()
+            .find(|(_, s)| s.game_name == game.name());
+        if let Some((&id, _)) = existing {
+            return Ok(id);
+        }
+
         let stub_file = self.stub_root.place_stub(game)?;
-        // Null stdio so the Stub does not keep the caller's pipes open.
-        let spawned = Command::new(&stub_file)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn();
-        let process = match spawned {
+        let process = match self.launch(&stub_file) {
             Ok(process) => process,
             Err(e) => {
                 let _ = self.stub_root.remove_stub(&stub_file);
-                return Err(e.into());
+                return Err(e);
             }
         };
 
@@ -69,6 +75,37 @@ impl Simulator {
         Ok(id)
     }
 
+    fn end_exited_sessions(&mut self) {
+        let exited: Vec<SessionId> = self
+            .sessions
+            .iter_mut()
+            .filter_map(|(&id, s)| matches!(s.process.try_wait(), Ok(Some(_))).then_some(id))
+            .collect();
+        for id in exited {
+            let _ = self.stop_session(id);
+        }
+    }
+
+    // A host killed between spawn and assign would orphan the Stub.
+    fn launch(&mut self, stub_file: &Path) -> Result<Child> {
+        let job = match &mut self.job {
+            Some(job) => job,
+            slot => slot.insert(KillOnCloseJob::new()?),
+        };
+        // Null stdio so the Stub does not keep the caller's pipes open.
+        let mut process = Command::new(stub_file)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+        if let Err(e) = job.assign(&process) {
+            let _ = process.kill();
+            let _ = process.wait();
+            return Err(e.into());
+        }
+        Ok(process)
+    }
+
     pub fn stop_session(&mut self, id: SessionId) -> Result<()> {
         let session = self.sessions.remove(&id).ok_or(Error::UnknownSession(id))?;
         session.end(&self.stub_root)
@@ -83,7 +120,8 @@ impl Simulator {
         self.stub_root.clean_up_leftovers(&active)
     }
 
-    pub fn sessions(&self) -> Vec<SessionInfo> {
+    pub fn sessions(&mut self) -> Vec<SessionInfo> {
+        self.end_exited_sessions();
         self.sessions
             .iter()
             .map(|(id, s)| SessionInfo {

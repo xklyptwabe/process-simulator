@@ -59,3 +59,10 @@ pub fn kill_processes_running(exe_path: &Path) {
         exe_path
     )));
 }
+
+pub fn count_running(exe_path: &Path) -> usize {
+    running_processes()
+        .iter()
+        .filter(|(_, exe)| exe.as_deref() == Some(exe_path))
+        .count()
+}
