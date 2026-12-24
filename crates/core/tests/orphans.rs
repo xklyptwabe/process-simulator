@@ -6,7 +6,7 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use common::{eventually, is_running, kill_processes_running};
-use process_simulator_core::{KnownGame, Simulator};
+use process_simulator_core::KnownGame;
 use tempfile::TempDir;
 
 const HOST_STUB_ROOT: &str = "PROCESS_SIMULATOR_TEST_HOST_STUB_ROOT";
@@ -20,7 +20,7 @@ fn host_process() {
         return;
     };
     let marker = Path::new(&stub_root).join(STARTED_MARKER);
-    let mut simulator = Simulator::new(stub_root);
+    let mut simulator = common::simulator(stub_root);
     simulator
         .start_session(&KnownGame::new("Orphan Game", IMAGE_NAME))
         .unwrap();
