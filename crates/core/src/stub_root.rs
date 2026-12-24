@@ -128,7 +128,6 @@ impl StubRoot {
     }
 
     fn write_stub(&self, file: &Path) -> Result<()> {
-        // create_new: never overwrite a file we did not create.
         let mut handle = OpenOptions::new()
             .write(true)
             .create_new(true)
