@@ -32,8 +32,19 @@ impl KnownGame {
         &self.executables[0]
     }
 
+    pub fn executables(&self) -> &[String] {
+        &self.executables
+    }
+
     pub fn alternatives(&self) -> &[String] {
         &self.executables[1..]
+    }
+
+    pub fn with_executable(&self, executable: &str) -> Option<Self> {
+        let chosen = self.executables.iter().position(|e| e == executable)?;
+        let mut game = self.clone();
+        game.executables[..=chosen].rotate_right(1);
+        Some(game)
     }
 
     fn texts(&self) -> impl Iterator<Item = &str> {

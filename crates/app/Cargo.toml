@@ -8,3 +8,10 @@ repository.workspace = true
 
 [dependencies]
 process-simulator-core = { path = "../core" }
+eframe = { version = "0.38", default-features = false, features = [
+    "accesskit",
+    "clipboard",
+    "default_fonts",
+    "glow",
+    "system_fonts",
+] }

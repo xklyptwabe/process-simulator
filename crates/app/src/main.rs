@@ -1,20 +1,22 @@
-use std::io::BufRead;
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use process_simulator_core::{KnownGame, SettingsStore, Simulator};
+mod window;
+
+use process_simulator_core::{CatalogStore, HttpFetcher, SettingsStore, Simulator};
+
+const TITLE: &str = "Process Simulator";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut simulator = Simulator::new(SettingsStore::for_current_user()?);
-    let stub_root = simulator.settings().stub_root()?;
-    simulator.clean_up_leftovers()?;
-    let game = KnownGame::new("Tracer Game", "tracer-game.exe");
-
-    let id = simulator.start_session(&game)?;
-    println!(
-        "Running {} from {}. Press Enter to stop.",
-        game.name(),
-        stub_root.display()
-    );
-    std::io::stdin().lock().lines().next();
-    simulator.stop_session(id)?;
+    let simulator = Simulator::new(SettingsStore::for_current_user()?);
+    let catalog = CatalogStore::for_current_user(HttpFetcher)?;
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default().with_inner_size([440.0, 520.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        TITLE,
+        options,
+        Box::new(|_| Ok(Box::new(window::Window::new(simulator, catalog)))),
+    )?;
     Ok(())
 }
