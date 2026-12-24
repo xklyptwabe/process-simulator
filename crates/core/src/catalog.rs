@@ -1,10 +1,10 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 
 const WINDOWS: &str = "win32";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct KnownGame {
     name: String,
     aliases: Vec<String>,
@@ -47,6 +47,13 @@ pub struct Catalog {
 }
 
 #[derive(Deserialize)]
+struct TrimmedGame {
+    name: String,
+    aliases: Vec<String>,
+    executables: Vec<String>,
+}
+
+#[derive(Deserialize)]
 struct UpstreamGame {
     name: String,
     #[serde(default)]
@@ -84,6 +91,33 @@ impl Catalog {
             })
             .collect();
         Ok(Self { games })
+    }
+
+    pub fn from_feed(json: &str) -> Result<Self> {
+        let catalog = Self::from_json(json)?;
+        if catalog.games.is_empty() {
+            return Err(Error::EmptyCatalog);
+        }
+        Ok(catalog)
+    }
+
+    pub(crate) fn from_trimmed_json(json: &str) -> Result<Self> {
+        let trimmed: Vec<TrimmedGame> =
+            serde_json::from_str(json).map_err(Error::InvalidCatalog)?;
+        let games = trimmed
+            .into_iter()
+            .filter(|game| !game.executables.is_empty())
+            .map(|game| KnownGame {
+                name: game.name,
+                aliases: game.aliases,
+                executables: game.executables,
+            })
+            .collect();
+        Ok(Self { games })
+    }
+
+    pub fn to_trimmed_json(&self) -> String {
+        serde_json::to_string(&self.games).expect("strings always serialise")
     }
 
     pub fn games(&self) -> &[KnownGame] {
