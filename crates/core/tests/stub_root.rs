@@ -1,7 +1,7 @@
 mod common;
 
 use process_simulator_core::stub_root::MANIFEST_FILE_NAME;
-use process_simulator_core::{Error, KnownGame, Simulator};
+use process_simulator_core::{Error, KnownGame};
 use tempfile::TempDir;
 
 use common::{eventually, is_running, kill_processes_running};
@@ -9,7 +9,7 @@ use common::{eventually, is_running, kill_processes_running};
 #[test]
 fn relative_path_in_the_executable_name_becomes_subfolders_under_the_game_folder() {
     let stub_root = TempDir::new().unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
     let game = KnownGame::new("Gmad", "bin/gmad.exe");
 
     simulator.start_session(&game).unwrap();
@@ -25,7 +25,7 @@ fn relative_path_in_the_executable_name_becomes_subfolders_under_the_game_folder
 #[test]
 fn a_leading_marker_is_not_part_of_the_created_file_name() {
     let stub_root = TempDir::new().unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
     let game = KnownGame::new("Marked", ">game.exe");
 
     simulator.start_session(&game).unwrap();
@@ -41,7 +41,7 @@ fn a_foreign_file_at_the_target_is_reported_as_a_collision_naming_the_file() {
     let foreign = stub_root.path().join("Gmad").join("bin").join("gmad.exe");
     std::fs::create_dir_all(foreign.parent().unwrap()).unwrap();
     std::fs::write(&foreign, b"someone else's file").unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
 
     let error = simulator
         .start_session(&KnownGame::new("Gmad", "bin/gmad.exe"))
@@ -60,7 +60,7 @@ fn a_foreign_file_where_a_folder_is_needed_is_reported_as_a_collision() {
     let stub_root = TempDir::new().unwrap();
     let foreign = stub_root.path().join("Gmad");
     std::fs::write(&foreign, b"someone else's file").unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
 
     let error = simulator
         .start_session(&KnownGame::new("Gmad", "bin/gmad.exe"))
@@ -86,7 +86,7 @@ fn entries_in(folder: &std::path::Path) -> Vec<std::ffi::OsString> {
 #[test]
 fn stopping_a_session_leaves_nothing_of_the_app_behind_in_the_stub_root() {
     let stub_root = TempDir::new().unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
     let id = simulator
         .start_session(&KnownGame::new("Gmad", "bin/gmad.exe"))
         .unwrap();
@@ -107,7 +107,7 @@ fn stopping_a_session_keeps_folders_and_files_it_did_not_create() {
     std::fs::create_dir_all(game_folder.join("bin")).unwrap();
     std::fs::write(game_folder.join("readme.txt"), b"mine").unwrap();
     std::fs::write(stub_root.path().join("other.txt"), b"mine too").unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
     let id = simulator
         .start_session(&KnownGame::new("Gmad", "bin/gmad.exe"))
         .unwrap();
@@ -127,7 +127,7 @@ fn stopping_a_session_keeps_folders_and_files_it_did_not_create() {
 }
 
 fn crash_leaving(stub_root: &TempDir, game: &KnownGame) -> std::path::PathBuf {
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
     simulator.start_session(game).unwrap();
     let stub = stub_root.path().join(game.name()).join(game.executable());
     assert!(eventually(|| is_running(
@@ -145,7 +145,7 @@ fn leftovers_of_a_crashed_run_are_removed_at_startup() {
     let stub_root = TempDir::new().unwrap();
     let stub = crash_leaving(&stub_root, &KnownGame::new("Gmad", "bin/gmad.exe"));
 
-    let simulator = Simulator::new(stub_root.path());
+    let simulator = common::simulator(stub_root.path());
     simulator.clean_up_leftovers().unwrap();
 
     assert!(!stub.exists(), "the leftover Stub is removed");
@@ -166,7 +166,7 @@ fn startup_cleanup_never_deletes_foreign_files_in_the_stub_root() {
     std::fs::write(stub_root.path().join("other.txt"), b"also mine").unwrap();
     let stub = crash_leaving(&stub_root, &KnownGame::new("Gmad", "bin/gmad.exe"));
 
-    let simulator = Simulator::new(stub_root.path());
+    let simulator = common::simulator(stub_root.path());
     simulator.clean_up_leftovers().unwrap();
 
     assert!(!stub.exists());
@@ -191,7 +191,7 @@ fn startup_cleanup_does_not_remove_files_when_nothing_was_recorded() {
     std::fs::create_dir_all(unrecorded.parent().unwrap()).unwrap();
     std::fs::write(&unrecorded, b"not recorded anywhere").unwrap();
 
-    let simulator = Simulator::new(stub_root.path());
+    let simulator = common::simulator(stub_root.path());
     simulator.clean_up_leftovers().unwrap();
 
     assert_eq!(
@@ -203,7 +203,7 @@ fn startup_cleanup_does_not_remove_files_when_nothing_was_recorded() {
 #[test]
 fn startup_cleanup_leaves_active_sessions_alone() {
     let stub_root = TempDir::new().unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
     let game = KnownGame::new("Gmad", "bin/gmad.exe");
     let id = simulator.start_session(&game).unwrap();
     let stub = stub_root.path().join("Gmad").join("bin").join("gmad.exe");
@@ -221,7 +221,7 @@ fn an_unreadable_manifest_blocks_sessions_and_cleanup_without_deleting_anything(
     let stub_root = TempDir::new().unwrap();
     let manifest = stub_root.path().join(MANIFEST_FILE_NAME);
     std::fs::write(&manifest, b"not json").unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
 
     let started = simulator.start_session(&KnownGame::new("Gmad", "gmad.exe"));
     let cleaned = simulator.clean_up_leftovers();
@@ -255,7 +255,7 @@ fn a_manifest_entry_pointing_outside_the_stub_root_is_never_deleted() {
     )
     .unwrap();
 
-    let simulator = Simulator::new(&stub_root);
+    let simulator = common::simulator(&stub_root);
     let cleaned = simulator.clean_up_leftovers();
 
     assert!(
@@ -272,7 +272,7 @@ fn a_manifest_entry_pointing_outside_the_stub_root_is_never_deleted() {
 fn an_executable_name_cannot_place_a_stub_outside_the_stub_root() {
     let outer = TempDir::new().unwrap();
     let stub_root = outer.path().join("root");
-    let mut simulator = Simulator::new(&stub_root);
+    let mut simulator = common::simulator(&stub_root);
 
     for executable in [
         "../escape.exe",
@@ -298,7 +298,7 @@ fn an_executable_name_cannot_place_a_stub_outside_the_stub_root() {
 fn a_game_name_that_is_not_a_valid_folder_name_still_gets_one_folder_under_the_stub_root() {
     for name in ["Half-Life: Alyx?", "Who/What\\Where", "..", "Trailing dot."] {
         let stub_root = TempDir::new().unwrap();
-        let mut simulator = Simulator::new(stub_root.path());
+        let mut simulator = common::simulator(stub_root.path());
 
         let id = simulator
             .start_session(&KnownGame::new(name, "bin/game.exe"))

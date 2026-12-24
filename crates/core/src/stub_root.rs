@@ -2,11 +2,13 @@ use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::KnownGame;
 use crate::error::{Error, Result};
+use crate::json_file;
 use crate::stub::STUB_EXE;
 
 pub const MANIFEST_FILE_NAME: &str = ".process-simulator-manifest.json";
@@ -47,6 +49,37 @@ fn folder_name(game_name: &str) -> String {
     }
 }
 
+pub(crate) fn ensure_usable(path: &Path) -> Result<()> {
+    probe(path).map_err(|reason| Error::UnusableStubRoot {
+        path: path.to_path_buf(),
+        reason,
+    })
+}
+
+fn probe(path: &Path) -> io::Result<()> {
+    if !path.is_absolute() || path.to_str().is_none() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "an absolute path is required",
+        ));
+    }
+    fs::create_dir_all(path)?;
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let name = format!(".process-simulator-probe-{}-{unique}", std::process::id());
+    let file = path.join(format!("{name}.tmp"));
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&file)?;
+    fs::remove_file(&file)?;
+    let folder = path.join(name);
+    fs::create_dir(&folder)?;
+    fs::remove_dir(&folder)
+}
+
 pub struct StubRoot {
     path: PathBuf,
 }
@@ -62,6 +95,10 @@ impl StubRoot {
         Self {
             path: path.as_ref().to_path_buf(),
         }
+    }
+
+    pub(crate) fn may_hold_leftovers(&self) -> bool {
+        !self.path.is_dir() || self.manifest_path().exists()
     }
 
     pub fn stub_path(&self, game: &KnownGame) -> Result<PathBuf> {
@@ -81,9 +118,9 @@ impl StubRoot {
 
     pub fn place_stub(&self, game: &KnownGame) -> Result<PathBuf> {
         let file = self.stub_path(game)?;
+        ensure_usable(&self.path)?;
         let mut manifest = self.load_manifest()?;
 
-        fs::create_dir_all(&self.path)?;
         let created_folders = self.create_parent_folders(&file)?;
         if let Err(e) = self.write_stub(&file) {
             self.remove_folders(&created_folders);
@@ -231,11 +268,6 @@ impl StubRoot {
                 _ => Ok(()),
             };
         }
-        let temporary = path.with_extension("json.tmp");
-        let json =
-            serde_json::to_string_pretty(manifest).expect("a manifest is always serialisable");
-        fs::write(&temporary, json)?;
-        fs::rename(&temporary, &path)?;
-        Ok(())
+        Ok(json_file::write(&path, manifest)?)
     }
 }

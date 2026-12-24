@@ -1,10 +1,10 @@
 use std::io::BufRead;
 
-use process_simulator_core::{KnownGame, Simulator};
+use process_simulator_core::{KnownGame, SettingsStore, Simulator};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let stub_root = std::env::temp_dir().join("process-simulator");
-    let mut simulator = Simulator::new(&stub_root);
+    let mut simulator = Simulator::new(SettingsStore::for_current_user()?);
+    let stub_root = simulator.settings().stub_root()?;
     simulator.clean_up_leftovers()?;
     let game = KnownGame::new("Tracer Game", "tracer-game.exe");
 

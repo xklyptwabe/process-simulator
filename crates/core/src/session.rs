@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use crate::catalog::KnownGame;
 use crate::error::{Error, Result};
 use crate::job::KillOnCloseJob;
+use crate::settings::SettingsStore;
 use crate::stub_root::StubRoot;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -20,26 +21,31 @@ pub struct SessionInfo {
 
 struct Session {
     game_name: String,
+    stub_root: StubRoot,
     stub_file: PathBuf,
     process: Child,
     started: Instant,
 }
 
 pub struct Simulator {
-    stub_root: StubRoot,
+    settings: SettingsStore,
     sessions: BTreeMap<SessionId, Session>,
     next_id: u64,
     job: Option<KillOnCloseJob>,
 }
 
 impl Simulator {
-    pub fn new(stub_root: impl AsRef<Path>) -> Self {
+    pub fn new(settings: SettingsStore) -> Self {
         Self {
-            stub_root: StubRoot::new(stub_root),
+            settings,
             sessions: BTreeMap::new(),
             next_id: 1,
             job: None,
         }
+    }
+
+    pub fn settings(&self) -> &SettingsStore {
+        &self.settings
     }
 
     pub fn start_session(&mut self, game: &KnownGame) -> Result<SessionId> {
@@ -52,11 +58,12 @@ impl Simulator {
             return Ok(id);
         }
 
-        let stub_file = self.stub_root.place_stub(game)?;
+        let stub_root = self.current_stub_root()?;
+        let stub_file = stub_root.place_stub(game)?;
         let process = match self.launch(&stub_file) {
             Ok(process) => process,
             Err(e) => {
-                let _ = self.stub_root.remove_stub(&stub_file);
+                let _ = stub_root.remove_stub(&stub_file);
                 return Err(e);
             }
         };
@@ -67,6 +74,7 @@ impl Simulator {
             id,
             Session {
                 game_name: game.name().to_owned(),
+                stub_root,
                 stub_file,
                 process,
                 started: Instant::now(),
@@ -108,7 +116,7 @@ impl Simulator {
 
     pub fn stop_session(&mut self, id: SessionId) -> Result<()> {
         let session = self.sessions.remove(&id).ok_or(Error::UnknownSession(id))?;
-        session.end(&self.stub_root)
+        session.end()
     }
 
     pub fn clean_up_leftovers(&self) -> Result<()> {
@@ -117,7 +125,18 @@ impl Simulator {
             .values()
             .map(|s| s.stub_file.clone())
             .collect();
-        self.stub_root.clean_up_leftovers(&active)
+        self.current_stub_root()?.clean_up_leftovers(&active)?;
+        for path in self.settings.previous_stub_roots()? {
+            let previous = StubRoot::new(&path);
+            if previous.clean_up_leftovers(&active).is_ok() && !previous.may_hold_leftovers() {
+                self.settings.forget_stub_root(&path)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn current_stub_root(&self) -> Result<StubRoot> {
+        Ok(StubRoot::new(self.settings.stub_root()?))
     }
 
     pub fn sessions(&mut self) -> Vec<SessionInfo> {
@@ -134,18 +153,17 @@ impl Simulator {
 }
 
 impl Session {
-    fn end(mut self, stub_root: &StubRoot) -> Result<()> {
+    fn end(mut self) -> Result<()> {
         let _ = self.process.kill();
-        // Windows cannot delete a running executable.
         self.process.wait()?;
-        stub_root.remove_stub(&self.stub_file)
+        self.stub_root.remove_stub(&self.stub_file)
     }
 }
 
 impl Drop for Simulator {
     fn drop(&mut self) {
         for session in std::mem::take(&mut self.sessions).into_values() {
-            let _ = session.end(&self.stub_root);
+            let _ = session.end();
         }
     }
 }

@@ -5,7 +5,7 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use common::{count_running, eventually, is_running, kill_processes_running};
-use process_simulator_core::{KnownGame, Simulator};
+use process_simulator_core::KnownGame;
 use tempfile::TempDir;
 
 const IMAGE_NAME: &str = "tracer-game.exe";
@@ -31,7 +31,7 @@ fn other_stub_path(stub_root: &TempDir) -> PathBuf {
 #[test]
 fn starting_a_session_runs_a_stub_under_the_games_executable_name() {
     let stub_root = TempDir::new().unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
 
     simulator.start_session(&game()).unwrap();
 
@@ -46,7 +46,7 @@ fn starting_a_session_runs_a_stub_under_the_games_executable_name() {
 #[test]
 fn stopping_a_session_ends_the_process_and_removes_its_file() {
     let stub_root = TempDir::new().unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
     let expected = expected_stub_path(&stub_root);
     let id = simulator.start_session(&game()).unwrap();
     assert!(eventually(|| is_running(IMAGE_NAME, &expected)));
@@ -70,7 +70,7 @@ fn starting_a_session_never_overwrites_a_file_it_did_not_create() {
     let foreign = expected_stub_path(&stub_root);
     std::fs::create_dir_all(foreign.parent().unwrap()).unwrap();
     std::fs::write(&foreign, b"someone else's file").unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
 
     assert!(
         simulator.start_session(&game()).is_err(),
@@ -85,7 +85,7 @@ fn starting_a_session_never_overwrites_a_file_it_did_not_create() {
 #[test]
 fn starting_a_game_that_already_has_a_session_returns_that_session() {
     let stub_root = TempDir::new().unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
     let expected = expected_stub_path(&stub_root);
     let first = simulator.start_session(&game()).unwrap();
     assert!(eventually(|| is_running(IMAGE_NAME, &expected)));
@@ -108,7 +108,7 @@ fn starting_a_game_that_already_has_a_session_returns_that_session() {
 #[test]
 fn sessions_for_different_games_run_in_parallel_and_are_listed_with_elapsed_time() {
     let stub_root = TempDir::new().unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
     let other_stub = other_stub_path(&stub_root);
 
     let first = simulator.start_session(&game()).unwrap();
@@ -133,7 +133,7 @@ fn sessions_for_different_games_run_in_parallel_and_are_listed_with_elapsed_time
 #[test]
 fn shutting_down_the_core_stops_every_session() {
     let stub_root = TempDir::new().unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
     let first_stub = expected_stub_path(&stub_root);
     let other_stub = other_stub_path(&stub_root);
     simulator.start_session(&game()).unwrap();
@@ -153,7 +153,7 @@ fn shutting_down_the_core_stops_every_session() {
 #[test]
 fn a_session_whose_stub_was_ended_from_outside_is_no_longer_active() {
     let stub_root = TempDir::new().unwrap();
-    let mut simulator = Simulator::new(stub_root.path());
+    let mut simulator = common::simulator(stub_root.path());
     let expected = expected_stub_path(&stub_root);
     let first = simulator.start_session(&game()).unwrap();
     assert!(eventually(|| is_running(IMAGE_NAME, &expected)));

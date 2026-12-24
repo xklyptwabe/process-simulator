@@ -8,7 +8,6 @@ const WINDOWS: &str = "win32";
 pub struct KnownGame {
     name: String,
     aliases: Vec<String>,
-    /// Non-empty; the first entry is the default.
     executables: Vec<String>,
 }
 
