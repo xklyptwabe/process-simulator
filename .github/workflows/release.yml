@@ -9,6 +9,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Regenerate the Catalog snapshot
+        run: ./scripts/update-snapshot.ps1
+        shell: pwsh
       - run: cargo build --release
       - name: Checksums
         shell: pwsh

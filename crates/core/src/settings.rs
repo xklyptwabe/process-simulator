@@ -6,11 +6,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::app_folder;
 use crate::error::{Error, Result};
 use crate::json_file;
 use crate::stub_root;
-
-const APP_FOLDER: &str = "process-simulator";
 
 pub struct SettingsStore {
     file: PathBuf,
@@ -37,16 +36,9 @@ impl SettingsStore {
     }
 
     pub fn for_current_user() -> Result<Self> {
-        let folder = |variable: &str| {
-            std::env::var_os(variable)
-                .map(|base| PathBuf::from(base).join(APP_FOLDER))
-                .ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::NotFound, format!("{variable} is not set"))
-                })
-        };
         Ok(Self::new(
-            folder("APPDATA")?.join("settings.json"),
-            folder("LOCALAPPDATA")?.join("stubs"),
+            app_folder::under("APPDATA")?.join("settings.json"),
+            app_folder::under("LOCALAPPDATA")?.join("stubs"),
         ))
     }
 

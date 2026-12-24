@@ -100,3 +100,17 @@ fn malformed_json_is_rejected() {
     assert!(Catalog::from_json("{ not a catalog").is_err());
     assert!(Catalog::from_json(r#"{"name": "not an array"}"#).is_err());
 }
+
+#[test]
+fn the_trimmed_form_keeps_only_names_aliases_and_windows_executables() {
+    let trimmed: serde_json::Value = serde_json::from_str(&catalog().to_trimmed_json()).unwrap();
+
+    assert_eq!(
+        trimmed[1],
+        serde_json::json!({
+            "name": "Launched Game",
+            "aliases": ["Zeta Legends"],
+            "executables": ["launchedgame.exe"]
+        })
+    );
+}
