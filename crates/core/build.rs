@@ -16,7 +16,7 @@ fn main() {
 
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
-        .args(["build", "--release"])
+        .args(["build", "--release", "--locked"])
         .arg("--manifest-path")
         .arg(stub_dir.join("Cargo.toml"))
         .arg("--target-dir")
