@@ -12,14 +12,22 @@ jobs:
       - name: Regenerate the Catalog snapshot
         run: ./scripts/update-snapshot.ps1
         shell: pwsh
-      - run: cargo build --release
-      - name: Checksums
+      - name: Build the app with its embedded Stub
+        run: cargo build --release --locked -p process-simulator
+      - name: Check Windows metadata and generate the SHA-256 checksum
         shell: pwsh
+        working-directory: target/release
         run: |
-          Copy-Item target/release/process-simulator.exe .
-          (Get-FileHash process-simulator.exe -Algorithm SHA256).Hash | Out-File sha256.txt
-      - uses: softprops/action-gh-release@v2
+          $app = Get-Item process-simulator.exe
+          $info = $app.VersionInfo
+          if ($info.ProductName -ne 'Process Simulator' -or $info.FileDescription -ne 'Process Simulator') {
+            throw 'Unexpected Windows product name or file description'
+          }
+          (Get-FileHash $app.FullName -Algorithm SHA256).Hash | Set-Content sha256.txt -Encoding ascii
+      - name: Publish the executable and checksum
+        uses: softprops/action-gh-release@v2
         with:
+          fail_on_unmatched_files: true
           files: |
-            process-simulator.exe
-            sha256.txt
+            target/release/process-simulator.exe
+            target/release/sha256.txt
