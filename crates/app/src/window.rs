@@ -1,11 +1,12 @@
 use std::time::{Duration, Instant};
 
 use eframe::egui;
-use process_simulator_core::{CatalogStore, KnownGame, SessionId, Simulator};
+use process_simulator_core::{CatalogStore, KnownGame, SessionId, SessionInfo, Simulator};
 
 const REPAINT_INTERVAL: Duration = Duration::from_millis(500);
 const HIGHLIGHT_DURATION: Duration = Duration::from_secs(2);
 const MATCHES_HEIGHT: f32 = 200.0;
+const START_WIDTH: f32 = 72.0;
 
 pub struct Window {
     simulator: Simulator,
@@ -37,12 +38,16 @@ impl Window {
         }
     }
 
+    fn has_active_query(&self) -> bool {
+        self.selected.is_none() && !self.query.is_empty()
+    }
+
     fn update_matches(&mut self) {
-        self.matches = if self.query.is_empty() || self.selected.is_some() {
-            Vec::new()
-        } else {
+        self.matches = if self.has_active_query() {
             let found = self.catalog.catalog().search(&self.query);
             found.into_iter().cloned().collect()
+        } else {
+            Vec::new()
         };
     }
 
@@ -58,47 +63,59 @@ impl Window {
         let Some(game) = game.with_executable(&self.executable) else {
             return;
         };
-        let active = self.simulator.sessions();
-        match self.simulator.start_session(&game) {
-            Ok(id) => {
+        match self.simulator.start_session_with_status(&game) {
+            Ok(start) => {
                 self.error = None;
-                if active.iter().any(|s| s.id == id) {
-                    self.highlighted = Some((id, Instant::now()));
-                    self.reveal_highlighted = true;
-                }
+                self.highlighted = start.already_running.then(|| (start.id, Instant::now()));
+                self.reveal_highlighted = start.already_running;
             }
             Err(e) => self.error = Some(e.to_string()),
         }
     }
 
     fn search_field(&mut self, ui: &mut egui::Ui) {
-        let field = egui::TextEdit::singleline(&mut self.query)
-            .hint_text("Search games")
-            .desired_width(f32::INFINITY);
-        if ui.add(field).changed() {
-            self.selected = None;
-            self.update_matches();
-            self.rewind_matches = true;
-        }
+        ui.horizontal(|ui| {
+            let start = egui::Button::new("Start").min_size(egui::vec2(START_WIDTH, 26.0));
+            let field = egui::TextEdit::singleline(&mut self.query)
+                .hint_text("Search games")
+                .desired_width(ui.available_width() - START_WIDTH - ui.spacing().item_spacing.x);
+            if ui.add(field).changed() {
+                self.selected = None;
+                self.update_matches();
+                self.rewind_matches = true;
+            }
+            if ui.add_enabled(self.selected.is_some(), start).clicked() {
+                self.start();
+            }
+        });
     }
 
     fn match_list(&mut self, ui: &mut egui::Ui) {
         if self.matches.is_empty() {
+            if self.has_active_query() {
+                ui.weak("No matching games");
+            }
             return;
         }
         let row_height = ui.spacing().interact_size.y;
         let mut picked = None;
         let mut list = egui::ScrollArea::vertical()
             .id_salt("matches")
-            .max_height(MATCHES_HEIGHT)
+            .max_height(MATCHES_HEIGHT.min(ui.available_height() / 2.0))
             .auto_shrink([false, true]);
         if std::mem::take(&mut self.rewind_matches) {
             list = list.vertical_scroll_offset(0.0);
         }
         list.show_rows(ui, row_height, self.matches.len(), |ui, rows| {
             for game in &self.matches[rows] {
-                let row = egui::Button::selectable(false, game.name()).truncate();
-                if ui.add(row).clicked() {
+                let row = egui::Button::selectable(false, game.name())
+                    .min_size(egui::vec2(ui.available_width(), row_height))
+                    .truncate();
+                if ui
+                    .add(row)
+                    .on_hover_text(game.executables().join("\n"))
+                    .clicked()
+                {
                     picked = Some(game.clone());
                 }
             }
@@ -108,34 +125,38 @@ impl Window {
         }
     }
 
-    fn start_controls(&mut self, ui: &mut egui::Ui) {
-        if let Some(game) = &self.selected {
-            if !game.alternatives().is_empty() {
-                egui::ComboBox::from_id_salt("executable")
-                    .selected_text(self.executable.as_str())
-                    .truncate()
-                    .show_ui(ui, |ui| {
-                        for executable in game.executables() {
-                            let checked = self.executable == *executable;
-                            if ui.selectable_label(checked, executable).clicked() {
-                                self.executable = executable.clone();
-                            }
-                        }
-                    });
-            }
+    fn executable_picker(&mut self, ui: &mut egui::Ui) {
+        let Some(game) = &self.selected else { return };
+        if game.alternatives().is_empty() {
+            ui.add(egui::Label::new(game.executable()).truncate());
+            return;
         }
-        let start = egui::Button::new("Start");
-        if ui.add_enabled(self.selected.is_some(), start).clicked() {
-            self.start();
-        }
+        egui::ComboBox::from_id_salt("executable")
+            .width(ui.available_width())
+            .selected_text(self.executable.as_str())
+            .truncate()
+            .show_ui(ui, |ui| {
+                for executable in game.executables() {
+                    let checked = self.executable == *executable;
+                    if ui.selectable_label(checked, executable).clicked() {
+                        self.executable = executable.clone();
+                    }
+                }
+            })
+            .response
+            .on_hover_text(&self.executable);
     }
 
-    fn session_list(&mut self, ui: &mut egui::Ui) {
+    fn session_list(&mut self, ui: &mut egui::Ui, sessions: &[SessionInfo]) {
         let highlighted = self
             .highlighted
             .filter(|(_, since)| since.elapsed() < HIGHLIGHT_DURATION)
             .map(|(id, _)| id);
-        let sessions = self.simulator.sessions();
+        ui.heading("Active sessions");
+        if sessions.is_empty() {
+            ui.weak("No active sessions");
+            return;
+        }
         let mut stopped = None;
         let mut reveal = std::mem::take(&mut self.reveal_highlighted);
         egui::ScrollArea::vertical()
@@ -182,17 +203,21 @@ impl eframe::App for Window {
         }
 
         egui::CentralPanel::default().show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.heading("New session");
             self.search_field(ui);
             self.match_list(ui);
-            self.start_controls(ui);
+            self.executable_picker(ui);
             if let Some(error) = &self.error {
                 ui.colored_label(ui.visuals().error_fg_color, error);
             }
             ui.separator();
-            self.session_list(ui);
+            let sessions = self.simulator.sessions();
+            self.session_list(ui, &sessions);
+            if !sessions.is_empty() || self.catalog.is_refreshing() {
+                ui.ctx().request_repaint_after(REPAINT_INTERVAL);
+            }
         });
-
-        ui.ctx().request_repaint_after(REPAINT_INTERVAL);
     }
 }
 

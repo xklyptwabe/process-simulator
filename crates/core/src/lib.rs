@@ -14,5 +14,5 @@ pub use catalog::{Catalog, KnownGame};
 pub use catalog_store::{CatalogStore, Fetcher};
 pub use error::{Error, Result};
 pub use http::HttpFetcher;
-pub use session::{SessionId, SessionInfo, Simulator};
+pub use session::{SessionId, SessionInfo, SessionStart, Simulator};
 pub use settings::SettingsStore;

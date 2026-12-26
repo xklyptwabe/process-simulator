@@ -5,7 +5,7 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use common::{count_running, eventually, is_running, kill_processes_running};
-use process_simulator_core::KnownGame;
+use process_simulator_core::{Catalog, KnownGame};
 use tempfile::TempDir;
 
 const IMAGE_NAME: &str = "tracer-game.exe";
@@ -103,6 +103,31 @@ fn starting_a_game_that_already_has_a_session_returns_that_session() {
         .join("Tracer Game")
         .join("variant.exe")
         .exists());
+}
+
+#[test]
+fn starting_an_alternative_reports_which_session_to_highlight_on_a_repeat() {
+    let stub_root = TempDir::new().unwrap();
+    let mut simulator = common::simulator(stub_root.path());
+    let catalog = Catalog::from_json(include_str!("fixtures/detectable.json")).unwrap();
+    let alpha = catalog.search("AQ Online")[0];
+    let alternative = alpha.with_executable("alphaquest-dx12.exe").unwrap();
+    let expected = stub_root.path().join("Alpha Quest/alphaquest-dx12.exe");
+
+    let first = simulator.start_session_with_status(&alternative).unwrap();
+    assert!(!first.already_running);
+    assert!(eventually(|| is_running("alphaquest-dx12.exe", &expected)));
+
+    let repeat = simulator.start_session_with_status(alpha).unwrap();
+    assert!(repeat.already_running);
+    assert_eq!(repeat.id, first.id);
+    assert_eq!(simulator.sessions().len(), 1);
+
+    simulator.stop_session(repeat.id).unwrap();
+    assert!(!expected.exists());
+    let restart = simulator.start_session_with_status(alpha).unwrap();
+    assert!(!restart.already_running);
+    assert_ne!(restart.id, first.id);
 }
 
 #[test]
