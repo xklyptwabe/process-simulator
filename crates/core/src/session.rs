@@ -1,11 +1,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::catalog::KnownGame;
 use crate::error::{Error, Result};
-use crate::job::KillOnCloseJob;
+use crate::job::{KillOnCloseJob, StubProcess};
 use crate::settings::SettingsStore;
 use crate::stub_root::StubRoot;
 
@@ -29,7 +28,7 @@ struct Session {
     game_name: String,
     stub_root: StubRoot,
     stub_file: PathBuf,
-    process: Child,
+    process: StubProcess,
     started: Instant,
 }
 
@@ -72,8 +71,11 @@ impl Simulator {
         }
 
         let stub_root = self.current_stub_root()?;
-        let stub_file = stub_root.place_stub(game)?;
-        let process = match self.launch(&stub_file) {
+        let active = self.sessions.values().map(|s| s.stub_file.as_path());
+        let (stub_file, guard) = stub_root.place_for_session(game, active)?;
+        let launched = self.launch(&stub_file);
+        drop(guard);
+        let process = match launched {
             Ok(process) => process,
             Err(e) => {
                 let _ = stub_root.remove_stub(&stub_file);
@@ -102,32 +104,20 @@ impl Simulator {
     fn end_exited_sessions(&mut self) {
         let exited: Vec<SessionId> = self
             .sessions
-            .iter_mut()
-            .filter_map(|(&id, s)| matches!(s.process.try_wait(), Ok(Some(_))).then_some(id))
+            .iter()
+            .filter_map(|(&id, s)| s.process.exited().then_some(id))
             .collect();
         for id in exited {
             let _ = self.stop_session(id);
         }
     }
 
-    // A host killed between spawn and assign would orphan the Stub.
-    fn launch(&mut self, stub_file: &Path) -> Result<Child> {
+    fn launch(&mut self, stub_file: &Path) -> Result<StubProcess> {
         let job = match &mut self.job {
             Some(job) => job,
             slot => slot.insert(KillOnCloseJob::new()?),
         };
-        // Null stdio so the Stub does not keep the caller's pipes open.
-        let mut process = Command::new(stub_file)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
-        if let Err(e) = job.assign(&process) {
-            let _ = process.kill();
-            let _ = process.wait();
-            return Err(e.into());
-        }
-        Ok(process)
+        Ok(job.launch(stub_file)?)
     }
 
     pub fn stop_session(&mut self, id: SessionId) -> Result<()> {
@@ -141,14 +131,16 @@ impl Simulator {
             .values()
             .map(|s| s.stub_file.clone())
             .collect();
-        self.current_stub_root()?.clean_up_leftovers(&active)?;
+        let mut result = self.current_stub_root()?.clean_up_leftovers(&active);
         for path in self.settings.previous_stub_roots()? {
             let previous = StubRoot::new(&path);
-            if previous.clean_up_leftovers(&active).is_ok() && !previous.may_hold_leftovers() {
-                self.settings.forget_stub_root(&path)?;
+            let cleanup = previous.clean_up_leftovers(&active);
+            if cleanup.is_ok() && !previous.may_hold_leftovers() {
+                result = result.and(self.settings.forget_stub_root(&path));
             }
+            result = result.and(cleanup);
         }
-        Ok(())
+        result
     }
 
     fn current_stub_root(&self) -> Result<StubRoot> {
@@ -169,9 +161,8 @@ impl Simulator {
 }
 
 impl Session {
-    fn end(mut self) -> Result<()> {
-        let _ = self.process.kill();
-        self.process.wait()?;
+    fn end(self) -> Result<()> {
+        self.process.stop()?;
         self.stub_root.remove_stub(&self.stub_file)
     }
 }

@@ -25,7 +25,7 @@
   "invalid_manifest": "Cannot read the manifest at {path}. If you delete it to continue, you will need to remove previously created files manually.",
   "invalid_executable": "The executable name “{name}” cannot be used as a file path.",
   "invalid_settings": "Cannot read the settings file at {path}. Choose the Stub Root again to replace the file.",
-  "collision": "This app did not create {path} and left it untouched. Choose another Stub Root in Settings.",
+  "collision": "The app could not verify that it created {path} and left it untouched. Choose another Stub Root in Settings.",
   "unusable_stub_root": "Cannot use {path} as the Stub Root.",
   "refresh_failed": "Could not refresh the catalog.",
   "save_failed": "Could not save the catalog.",

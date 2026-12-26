@@ -56,4 +56,12 @@ fn killing_the_host_process_abruptly_terminates_its_stubs() {
     }
     assert!(started, "the host started its Stub");
     assert!(terminated, "the Stub outlived its host");
+
+    let mut restarted = common::simulator(stub_root.path());
+    restarted.clean_up_leftovers().unwrap();
+    assert!(!stub.exists());
+    restarted
+        .start_session(&KnownGame::new("Orphan Game", IMAGE_NAME))
+        .unwrap();
+    assert!(eventually(|| is_running(IMAGE_NAME, &stub)));
 }

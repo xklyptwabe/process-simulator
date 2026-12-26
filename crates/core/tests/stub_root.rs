@@ -84,6 +84,25 @@ fn entries_in(folder: &std::path::Path) -> Vec<std::ffi::OsString> {
 }
 
 #[test]
+fn saving_the_manifest_preserves_a_foreign_file_at_the_temporary_path() {
+    let root = TempDir::new().unwrap();
+    let foreign = root
+        .path()
+        .join(MANIFEST_FILE_NAME)
+        .with_extension(format!("json.{}.tmp", std::process::id()));
+    std::fs::write(&foreign, b"mine").unwrap();
+    let mut simulator = common::simulator(root.path());
+
+    let id = simulator
+        .start_session(&KnownGame::new("Game", "game.exe"))
+        .unwrap();
+    simulator.stop_session(id).unwrap();
+
+    assert_eq!(std::fs::read(&foreign).unwrap(), b"mine");
+    assert_eq!(entries_in(root.path()).len(), 1);
+}
+
+#[test]
 fn stopping_a_session_leaves_nothing_of_the_app_behind_in_the_stub_root() {
     let stub_root = TempDir::new().unwrap();
     let mut simulator = common::simulator(stub_root.path());
@@ -153,6 +172,47 @@ fn leftovers_of_a_crashed_run_are_removed_at_startup() {
         entries_in(stub_root.path()).is_empty(),
         "folders and manifest it created are gone too: {:?}",
         entries_in(stub_root.path())
+    );
+}
+
+#[test]
+fn startup_cleanup_keeps_a_foreign_file_that_replaced_a_recorded_stub() {
+    let stub_root = TempDir::new().unwrap();
+    let game = KnownGame::new("Gmad", "bin/gmad.exe");
+    let stub = crash_leaving(&stub_root, &game);
+    std::fs::remove_file(&stub).unwrap();
+    std::fs::write(&stub, b"replacement").unwrap();
+
+    let mut simulator = common::simulator(stub_root.path());
+    simulator.clean_up_leftovers().unwrap();
+
+    assert_eq!(std::fs::read(&stub).unwrap(), b"replacement");
+    assert!(matches!(
+        simulator.start_session(&game),
+        Err(Error::Collision(_))
+    ));
+    assert!(!stub_root.path().join(MANIFEST_FILE_NAME).exists());
+}
+
+#[test]
+fn a_path_only_manifest_cannot_authorise_deleting_a_users_copy_of_the_stub() {
+    let root = TempDir::new().unwrap();
+    let game = root.path().join("Game");
+    std::fs::create_dir(&game).unwrap();
+    let copy = game.join("game.exe");
+    std::fs::write(&copy, process_simulator_core::stub::STUB_EXE).unwrap();
+    std::fs::write(
+        root.path().join(MANIFEST_FILE_NAME),
+        br#"{"files":["Game/game.exe"],"folders":["Game"]}"#,
+    )
+    .unwrap();
+
+    let result = common::simulator(root.path()).clean_up_leftovers();
+
+    assert!(matches!(result, Err(Error::Collision(path)) if path == copy));
+    assert_eq!(
+        std::fs::read(copy).unwrap(),
+        process_simulator_core::stub::STUB_EXE
     );
 }
 
@@ -268,6 +328,46 @@ fn a_manifest_entry_pointing_outside_the_stub_root_is_never_deleted() {
     );
 }
 
+fn make_junction(link: &std::path::Path, outside: &TempDir) {
+    let junction = std::process::Command::new("cmd")
+        .args(["/d", "/c", "mklink", "/J"])
+        .arg(link)
+        .arg(outside.path())
+        .output()
+        .unwrap();
+    assert!(junction.status.success(), "{junction:?}");
+}
+
+#[test]
+fn a_junction_under_the_stub_root_cannot_redirect_a_session() {
+    let root = TempDir::new().unwrap();
+    let outside = TempDir::new().unwrap();
+    let link = root.path().join("Game");
+    make_junction(&link, &outside);
+
+    let mut simulator = common::simulator(root.path());
+    let started = simulator.start_session(&KnownGame::new("Game", "bin/game.exe"));
+    assert!(matches!(started, Err(Error::Collision(path)) if path == link));
+    assert!(entries_in(outside.path()).is_empty());
+}
+
+#[test]
+fn cleanup_rejects_a_recorded_folder_replaced_by_a_junction() {
+    let root = TempDir::new().unwrap();
+    let outside = TempDir::new().unwrap();
+    let stub = crash_leaving(&root, &KnownGame::new("Game", "bin/game.exe"));
+    let game = root.path().join("Game");
+    std::fs::rename(game.join("bin"), outside.path().join("bin")).unwrap();
+    std::fs::remove_dir(&game).unwrap();
+    make_junction(&game, &outside);
+
+    let result = common::simulator(root.path()).clean_up_leftovers();
+
+    assert!(matches!(result, Err(Error::InvalidManifest(_))));
+    assert!(stub.is_file());
+    assert!(outside.path().join("bin/game.exe").is_file());
+}
+
 #[test]
 fn an_executable_name_cannot_place_a_stub_outside_the_stub_root() {
     let outer = TempDir::new().unwrap();
@@ -292,6 +392,32 @@ fn an_executable_name_cannot_place_a_stub_outside_the_stub_root() {
     assert!(!outer.path().join("escape.exe").exists());
     assert!(!outer.path().join("root").join("escape.exe").exists());
     assert!(simulator.sessions().is_empty());
+}
+
+#[test]
+fn games_with_the_same_windows_folder_name_can_run_independently() {
+    let root = TempDir::new().unwrap();
+    let mut simulator = common::simulator(root.path());
+    let first = simulator
+        .start_session(&KnownGame::new("Game: Demo", "bin/game.exe"))
+        .unwrap();
+    let second = simulator
+        .start_session(&KnownGame::new("Game? DEMO", "bin/game.exe"))
+        .unwrap();
+    let stubs: Vec<_> = entries_in(root.path())
+        .iter()
+        .map(|name| root.path().join(name).join("bin/game.exe"))
+        .filter(|path| path.is_file())
+        .collect();
+    assert_eq!(stubs.len(), 2);
+    assert!(eventually(|| stubs
+        .iter()
+        .all(|stub| is_running("game.exe", stub))));
+
+    simulator.stop_session(first).unwrap();
+    assert_eq!(stubs.iter().filter(|stub| stub.exists()).count(), 1);
+    simulator.stop_session(second).unwrap();
+    assert!(entries_in(root.path()).is_empty());
 }
 
 #[test]
