@@ -220,6 +220,38 @@ fn settings_that_are_not_text_are_replaced_by_the_next_choice() {
 }
 
 #[test]
+fn cleanup_reports_a_collision_in_a_previous_stub_root_and_continues() {
+    let folder = TempDir::new().unwrap();
+    let old = folder.path().join("old");
+    let settings = SettingsStore::new(folder.path().join("settings.json"), &old);
+    std::fs::create_dir_all(old.join("Game")).unwrap();
+    let file = old.join("Game/game.exe");
+    std::fs::write(&file, b"mine").unwrap();
+    std::fs::write(
+        old.join(process_simulator_core::stub_root::MANIFEST_FILE_NAME),
+        br#"{"files":["Game/game.exe"],"folders":["Game"]}"#,
+    )
+    .unwrap();
+    let second = folder.path().join("second");
+    settings.set_stub_root(&second).unwrap();
+    let simulator = Simulator::new(settings);
+    let leftover = second.join("Settings Game/settings-game.exe");
+    process_simulator_core::stub_root::StubRoot::new(&second)
+        .place_stub(&game())
+        .unwrap();
+    simulator
+        .settings()
+        .set_stub_root(folder.path().join("third"))
+        .unwrap();
+
+    let result = simulator.clean_up_leftovers();
+
+    assert!(matches!(result, Err(Error::Collision(path)) if path == file));
+    assert_eq!(std::fs::read(file).unwrap(), b"mine");
+    assert!(!leftover.exists());
+}
+
+#[test]
 fn leftovers_in_a_previously_chosen_stub_root_are_cleaned_up_at_the_next_start() {
     let folder = TempDir::new().unwrap();
     let file = folder.path().join("settings.json");
