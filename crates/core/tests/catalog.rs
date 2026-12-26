@@ -114,3 +114,16 @@ fn the_trimmed_form_keeps_only_names_aliases_and_windows_executables() {
         })
     );
 }
+
+#[test]
+fn an_alternative_executable_can_be_chosen_for_a_known_game() {
+    let catalog = catalog();
+    let alpha = game(&catalog, "Alpha Quest");
+
+    let chosen = alpha.with_executable("alphaquest-dx12.exe").unwrap();
+
+    assert_eq!(chosen.name(), "Alpha Quest");
+    assert_eq!(chosen.executable(), "alphaquest-dx12.exe");
+    assert_eq!(chosen.alternatives(), ["alphaquest.exe"]);
+    assert!(alpha.with_executable("someoneelse.exe").is_none());
+}

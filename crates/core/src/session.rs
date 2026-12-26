@@ -12,6 +12,12 @@ use crate::stub_root::StubRoot;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SessionId(pub u64);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionStart {
+    pub id: SessionId,
+    pub already_running: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionInfo {
     pub id: SessionId,
@@ -49,13 +55,20 @@ impl Simulator {
     }
 
     pub fn start_session(&mut self, game: &KnownGame) -> Result<SessionId> {
+        Ok(self.start_session_with_status(game)?.id)
+    }
+
+    pub fn start_session_with_status(&mut self, game: &KnownGame) -> Result<SessionStart> {
         self.end_exited_sessions();
         let existing = self
             .sessions
             .iter()
             .find(|(_, s)| s.game_name == game.name());
         if let Some((&id, _)) = existing {
-            return Ok(id);
+            return Ok(SessionStart {
+                id,
+                already_running: true,
+            });
         }
 
         let stub_root = self.current_stub_root()?;
@@ -80,7 +93,10 @@ impl Simulator {
                 started: Instant::now(),
             },
         );
-        Ok(id)
+        Ok(SessionStart {
+            id,
+            already_running: false,
+        })
     }
 
     fn end_exited_sessions(&mut self) {
