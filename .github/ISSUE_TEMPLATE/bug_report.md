@@ -1,8 +1,14 @@
 ---
 name: Bug report
-about: Something is not working
+about: Report a non-security bug publicly
 labels: needs-triage
 ---
+
+<!--
+This issue is public. If you suspect a vulnerability, report it privately instead.
+https://github.com/xklyptwabe/process-simulator/security/advisories/new
+Remove private data from logs and screenshots before posting.
+-->
 
 **What happened?**
 
