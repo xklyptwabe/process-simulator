@@ -44,6 +44,22 @@ fn starting_a_session_runs_a_stub_under_the_games_executable_name() {
 }
 
 #[test]
+fn a_session_starts_a_minimised_stub_at_the_catalog_relative_path() {
+    let stub_root = TempDir::new().unwrap();
+    let mut simulator = common::simulator(stub_root.path());
+    let catalog = Catalog::from_json(include_str!("fixtures/detectable.json")).unwrap();
+    let game = catalog.search("Gamma Ray")[0];
+
+    simulator.start_session(game).unwrap();
+
+    let expected = stub_root.path().join("Gamma Ray/bin/gammaray.exe");
+    assert!(
+        eventually(|| common::has_minimised_window(&expected)),
+        "the Stub at {expected:?} owns a visible, minimised top-level window"
+    );
+}
+
+#[test]
 fn stopping_a_session_ends_the_process_and_removes_its_file() {
     let stub_root = TempDir::new().unwrap();
     let mut simulator = common::simulator(stub_root.path());
