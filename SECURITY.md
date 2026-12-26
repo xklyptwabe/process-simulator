@@ -14,4 +14,4 @@ Remove credentials, personal file paths and other private data from logs and scr
 ## Public bug reports
 
 Keep vulnerability details, including reproduction steps and proof-of-concept code, out of public issues and pull requests.
-For bugs with no security impact, use the [public bug report](https://github.com/xklyptwabe/process-simulator/issues/new?template=bug_report.md).
+For bugs with no security impact, use the [public bug report](https://github.com/xklyptwabe/process-simulator/issues/new?template=bug_report.yml).
