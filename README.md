@@ -29,3 +29,8 @@ cargo build --release --locked -p process-simulator
 The build compiles the Stub and embeds it in `target\release\process-simulator.exe`.
 Pushing a version tag such as `v0.1.0` triggers the release workflow, which refreshes
 the Catalog snapshot before building and publishes the executable and its checksum.
+
+## Contributing
+
+See the [contribution guide](CONTRIBUTING.md) to report a bug, suggest a feature or test a change on Windows.
+For suspected vulnerabilities, follow the [security policy](SECURITY.md).
