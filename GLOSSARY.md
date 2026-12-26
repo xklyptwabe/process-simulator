@@ -13,7 +13,7 @@ The searchable list of all Known Games, with their executable names, that the us
 _Avoid_: Game list, database, registry
 
 **Stub**:
-A tiny executable that does nothing and consumes no meaningful resources while it is alive; its only purpose is to exist as a process with a given name.
+A tiny executable that starts with a minimised top-level window and waits for messages, consuming no meaningful CPU while idle. It runs under the chosen executable name and relative path.
 _Avoid_: Fake game, dummy, mock, bot
 
 **Stub Root**:
