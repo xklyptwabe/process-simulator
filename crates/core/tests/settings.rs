@@ -2,8 +2,51 @@ mod common;
 
 use std::path::Path;
 
-use process_simulator_core::{Error, KnownGame, SettingsStore, Simulator};
+use process_simulator_core::{Error, KnownGame, Language, SettingsStore, Simulator};
 use tempfile::TempDir;
+
+#[test]
+fn a_fresh_install_follows_the_os_locale_with_english_as_fallback() {
+    assert_eq!(Language::from_locale("uk-UA"), Language::Ukrainian);
+    assert_eq!(Language::from_locale("uk"), Language::Ukrainian);
+    assert_eq!(Language::from_locale("en-GB"), Language::English);
+    assert_eq!(Language::from_locale("fr-FR"), Language::English);
+    assert_eq!(Language::from_locale(""), Language::English);
+
+    let folder = TempDir::new().unwrap();
+    let settings = SettingsStore::new(folder.path().join("settings.json"), folder.path());
+    assert_eq!(settings.language().unwrap(), Language::system());
+}
+
+#[test]
+fn the_language_override_survives_restarts_and_stub_root_changes() {
+    let folder = TempDir::new().unwrap();
+    let file = folder.path().join("settings.json");
+    let chosen = folder.path().join("chosen");
+    let open = || SettingsStore::new(&file, folder.path());
+
+    open().set_language(Language::Ukrainian).unwrap();
+    open().set_stub_root(&chosen).unwrap();
+    assert_eq!(open().language().unwrap(), Language::Ukrainian);
+
+    open().set_language(Language::English).unwrap();
+    assert_eq!(open().language().unwrap(), Language::English);
+    assert_eq!(open().stub_root().unwrap(), chosen);
+}
+
+#[test]
+fn an_unsupported_language_does_not_invalidate_the_saved_stub_root() {
+    let folder = TempDir::new().unwrap();
+    let file = folder.path().join("settings.json");
+    let chosen = folder.path().join("chosen");
+    let settings = SettingsStore::new(&file, folder.path());
+    let saved = serde_json::json!({ "language": "fr", "stub_root": chosen });
+    std::fs::write(&file, saved.to_string()).unwrap();
+
+    assert_eq!(settings.language().unwrap(), Language::English);
+    settings.set_language(Language::Ukrainian).unwrap();
+    assert_eq!(settings.stub_root().unwrap(), chosen);
+}
 
 #[test]
 fn a_fresh_install_uses_the_default_stub_root() {
@@ -88,14 +131,14 @@ fn a_relative_stub_root_is_rejected() {
 fn settings_the_store_does_not_know_about_survive_a_save() {
     let folder = TempDir::new().unwrap();
     let file = folder.path().join("settings.json");
-    std::fs::write(&file, r#"{ "language": "uk" }"#).unwrap();
+    std::fs::write(&file, r#"{ "future_option": true }"#).unwrap();
     let settings = SettingsStore::new(&file, folder.path().join("default"));
 
     settings.set_stub_root(folder.path().join("stubs")).unwrap();
 
     let saved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    assert_eq!(saved["language"], "uk");
+    assert_eq!(saved["future_option"], true);
 }
 
 #[test]

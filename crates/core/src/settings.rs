@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 use crate::app_folder;
 use crate::error::{Error, Result};
 use crate::json_file;
+use crate::localisation::Language;
 use crate::stub_root;
 
 pub struct SettingsStore {
@@ -19,6 +20,8 @@ pub struct SettingsStore {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Settings {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     stub_root: Option<PathBuf>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
@@ -40,6 +43,21 @@ impl SettingsStore {
             app_folder::under("APPDATA")?.join("settings.json"),
             app_folder::under("LOCALAPPDATA")?.join("stubs"),
         ))
+    }
+
+    pub fn language(&self) -> Result<Language> {
+        Ok(self
+            .load()?
+            .language
+            .as_deref()
+            .map(Language::from_locale)
+            .unwrap_or_else(Language::system))
+    }
+
+    pub fn set_language(&self, language: Language) -> Result<()> {
+        let mut settings = self.load()?;
+        settings.language = Some(language.code().to_owned());
+        self.save(&settings)
     }
 
     pub fn stub_root(&self) -> Result<PathBuf> {
