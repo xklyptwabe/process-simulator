@@ -1,12 +1,68 @@
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
-use process_simulator_core::{CatalogStore, KnownGame, SessionId, SessionInfo, Simulator};
+use process_simulator_core::{
+    CatalogStore, Error, KnownGame, SessionId, SessionInfo, SettingsStore, Simulator,
+};
 
 const REPAINT_INTERVAL: Duration = Duration::from_millis(500);
 const HIGHLIGHT_DURATION: Duration = Duration::from_secs(2);
 const MATCHES_HEIGHT: f32 = 200.0;
 const START_WIDTH: f32 = 72.0;
+
+struct SettingsScreen {
+    stub_root: Option<PathBuf>,
+    error: Option<Error>,
+}
+
+impl SettingsScreen {
+    fn new(store: &SettingsStore) -> Self {
+        match store.stub_root() {
+            Ok(path) => Self {
+                stub_root: Some(path),
+                error: None,
+            },
+            Err(error) => Self {
+                stub_root: None,
+                error: Some(error),
+            },
+        }
+    }
+
+    fn choose_folder(&mut self, frame: &eframe::Frame, store: &SettingsStore) -> bool {
+        let mut dialog = rfd::FileDialog::new().set_parent(frame);
+        if let Some(path) = self.stub_root.as_ref().filter(|path| path.is_dir()) {
+            dialog = dialog.set_directory(path);
+        }
+        let Some(folder) = dialog.pick_folder() else {
+            return false;
+        };
+        if let Err(error) = store.set_stub_root(&folder) {
+            self.error = Some(error);
+            return false;
+        }
+        self.stub_root = Some(folder);
+        self.error = None;
+        true
+    }
+
+    fn show(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, store: &SettingsStore) -> bool {
+        ui.separator();
+        ui.heading("Stub Root");
+        ui.weak("New sessions place their Stub files in this folder.");
+        let saved = ui.button("Choose folder…").clicked() && self.choose_folder(frame, store);
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            if let Some(path) = &self.stub_root {
+                ui.monospace(path.display().to_string());
+            }
+            if let Some(error) = &self.error {
+                ui.colored_label(ui.visuals().error_fg_color, error.to_string());
+            }
+        });
+        saved
+    }
+}
 
 pub struct Window {
     simulator: Simulator,
@@ -18,12 +74,13 @@ pub struct Window {
     executable: String,
     highlighted: Option<(SessionId, Instant)>,
     reveal_highlighted: bool,
-    error: Option<String>,
+    error: Option<Error>,
+    settings: Option<SettingsScreen>,
 }
 
 impl Window {
     pub fn new(simulator: Simulator, catalog: CatalogStore) -> Self {
-        let error = simulator.clean_up_leftovers().err().map(|e| e.to_string());
+        let error = simulator.clean_up_leftovers().err();
         Self {
             simulator,
             catalog,
@@ -35,7 +92,53 @@ impl Window {
             highlighted: None,
             reveal_highlighted: false,
             error,
+            settings: None,
         }
+    }
+
+    fn header(&mut self, ui: &mut egui::Ui) {
+        let in_settings = self.settings.is_some();
+        let (title, button) = if in_settings {
+            ("Settings", "Back")
+        } else {
+            ("New session", "Settings")
+        };
+        ui.horizontal(|ui| {
+            ui.heading(title);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(button).clicked() {
+                    self.settings =
+                        (!in_settings).then(|| SettingsScreen::new(self.simulator.settings()));
+                }
+            });
+        });
+    }
+
+    fn status_line(&self, ui: &mut egui::Ui) {
+        let refresh_error = self.catalog.refresh_error();
+        let root_error = self
+            .error
+            .as_ref()
+            .filter(|e| matches!(e, Error::UnusableStubRoot { .. }));
+        if root_error.is_none() && refresh_error.is_none() {
+            return;
+        }
+        egui::Panel::bottom("status").show(ui, |ui| {
+            if let Some(error) = root_error {
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    "Stub Root unavailable. Choose another folder in Settings.",
+                )
+                .on_hover_text(error.to_string());
+            }
+            if let Some(error) = refresh_error {
+                let notice = match error {
+                    Error::CatalogNotSaved(_) => "Catalog updated but could not be saved.",
+                    _ => "Catalog refresh failed. The list may be out of date.",
+                };
+                ui.weak(notice).on_hover_text(error.to_string());
+            }
+        });
     }
 
     fn has_active_query(&self) -> bool {
@@ -69,7 +172,7 @@ impl Window {
                 self.highlighted = start.already_running.then(|| (start.id, Instant::now()));
                 self.reveal_highlighted = start.already_running;
             }
-            Err(e) => self.error = Some(e.to_string()),
+            Err(e) => self.error = Some(e),
         }
     }
 
@@ -189,32 +292,53 @@ impl Window {
                 }
             });
         if let Some(id) = stopped {
-            self.error = self.simulator.stop_session(id).err().map(|e| e.to_string());
+            self.error = self.simulator.stop_session(id).err();
         }
     }
 }
 
 impl eframe::App for Window {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let refreshing = self.catalog.is_refreshing();
-        self.catalog.poll();
-        if refreshing && !self.catalog.is_refreshing() {
-            self.update_matches();
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        if self.catalog.is_refreshing() {
+            self.catalog.poll();
+            if self.catalog.is_refreshing() {
+                ui.ctx().request_repaint_after(REPAINT_INTERVAL);
+            } else {
+                self.update_matches();
+                ui.ctx().request_repaint();
+            }
         }
 
+        self.status_line(ui);
         egui::CentralPanel::default().show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
-            ui.heading("New session");
+            self.header(ui);
+            if let Some(settings) = &mut self.settings {
+                let saved = settings.show(ui, frame, self.simulator.settings());
+                if saved
+                    && matches!(
+                        self.error,
+                        Some(Error::UnusableStubRoot { .. } | Error::InvalidSettings(_))
+                    )
+                {
+                    self.error = None;
+                }
+                return;
+            }
             self.search_field(ui);
             self.match_list(ui);
             self.executable_picker(ui);
-            if let Some(error) = &self.error {
-                ui.colored_label(ui.visuals().error_fg_color, error);
+            if let Some(error) = self
+                .error
+                .as_ref()
+                .filter(|e| !matches!(e, Error::UnusableStubRoot { .. }))
+            {
+                ui.colored_label(ui.visuals().error_fg_color, error.to_string());
             }
             ui.separator();
             let sessions = self.simulator.sessions();
             self.session_list(ui, &sessions);
-            if !sessions.is_empty() || self.catalog.is_refreshing() {
+            if !sessions.is_empty() {
                 ui.ctx().request_repaint_after(REPAINT_INTERVAL);
             }
         });
