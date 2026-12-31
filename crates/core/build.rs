@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-fn  main() {
+fn main() {
     let manifest_dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let stub_dir = manifest_dir.join("../stub");
     let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
