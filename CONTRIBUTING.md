@@ -47,10 +47,12 @@ on one change. Explain why it helps, link relevant issues and describe any chang
 users will notice. List the checks you ran and their results, including how you
 verified any changes to the interface.
 
-## Rehearse a Windows release
+## Rehearse or publish a Windows release
 
 Follow [Release rehearsal](docs/release-rehearsal.md) to check a candidate tag,
 download the portable executable and verify it offline without publishing.
+Only push a [new version tag](docs/release-rehearsal.md#publish-a-release)
+when you intend to publish the tagged commit.
 
 ## Review dependency updates
 
