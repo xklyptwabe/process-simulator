@@ -46,3 +46,9 @@ Push your branch to your fork and open a pull request against `main`. Keep it fo
 on one change. Explain why it helps, link relevant issues and describe any changes
 users will notice. List the checks you ran and their results, including how you
 verified any changes to the interface.
+
+## Review dependency updates
+
+[Dependabot](.github/dependabot.yml) checks Cargo and GitHub Actions weekly.
+Security fixes can arrive between scheduled checks. The maintainer must review
+each dependency diff and merge the pull request manually after Windows CI passes.
