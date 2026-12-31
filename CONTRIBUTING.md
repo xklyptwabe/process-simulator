@@ -52,3 +52,9 @@ verified any changes to the interface.
 [Dependabot](.github/dependabot.yml) checks Cargo and GitHub Actions weekly.
 Security fixes can arrive between scheduled checks. The maintainer must review
 each dependency diff and merge the pull request manually after Windows CI passes.
+
+## Review Catalog updates
+
+[Refresh Catalog](.github/workflows/catalog.yml) runs on Mondays at 06:17 UTC.
+Review the snapshot diff and the linked Windows CI result before merging manually.
+See [Catalog refresh](docs/catalog-refresh.md) for setup and verification.
