@@ -1,0 +1,53 @@
+name: Release build
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Commit SHA to rehearse (defaults to the selected branch or tag)
+        type: string
+      candidate_tag:
+        description: Version to validate, e.g. v0.1.0 (creates no tag)
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      candidate_tag:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - name: Check out the build scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+          path: tooling
+      - name: Check out the source and reviewed Catalog
+        id: source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.revision || github.sha }}
+          path: source
+      - name: Validate the candidate tag, run Windows checks and package the app
+        working-directory: source
+        env:
+          CARGO_TARGET_DIR: target
+          CANDIDATE_TAG: ${{ inputs.candidate_tag }}
+        run: ../tooling/scripts/build-release.ps1 -CandidateTag $env:CANDIDATE_TAG
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-${{ steps.source.outputs.commit }}
+          path: |
+            source/target/release-package/process-simulator.exe
+            source/target/release-package/sha256.txt
+          if-no-files-found: error

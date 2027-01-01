@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a non-security bug in Process Simulator.
+labels: [needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. [Report suspected vulnerabilities privately](https://github.com/xklyptwabe/process-simulator/security/advisories/new).
+        Remove credentials, personal paths and other private data from text, logs and screenshots.
+  - type: textarea
+    attributes:
+      label: Steps to reproduce
+      description: List the steps in order. Include the Known Game and executable name if relevant.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Expected behaviour
+      description: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Actual behaviour
+      description: What happened? Include any error message after removing private data.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Process Simulator version
+      description: Use the release tag or the commit you built.
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Windows version
+      description: Run winver to find the version and OS build.
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
