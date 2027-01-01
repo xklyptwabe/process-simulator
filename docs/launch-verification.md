@@ -5,8 +5,7 @@ against [#26](https://github.com/xklyptwabe/process-simulator/issues/26).
 The bilingual launch is live on [main at ae5116b](https://github.com/xklyptwabe/process-simulator/commit/ae5116b1b233048d4efec6ac0a060642cba5719d).
 Both guides play the accepted demo. The public download still matches v0.1.0.
 Windows CI, the Catalog proposal and the hosted rehearsal passed. No new
-version was published. The signed-in issue chooser and form layout remain
-the outstanding visitor check.
+version was published. No launch blockers remain within the agreed scope.
 
 ## Delivery and merge protection
 
@@ -77,7 +76,8 @@ and both public issue links redirected to sign-in with the correct return URLs.
 The published [bug](../.github/ISSUE_TEMPLATE/bug_report.yml) and
 [feature](../.github/ISSUE_TEMPLATE/feature_request.yml) definitions warn
 before any input, link to private reporting and apply `needs-triage`.
-The authenticated form layout remains unverified. GitHub's API returned
+The maintainer waived the signed-in chooser and form layout check.
+GitHub's API returned
 the [PR template](../.github/pull_request_template.md) with purpose,
 testing and user-visible changes.
 
@@ -102,8 +102,9 @@ Only `crates/core/assets/catalog-snapshot.json` changed. All 10,472 entries
 remain, with two display names updated to KovaaK's and DELTARUNE. Aliases
 and executables are unchanged. [Windows CI](https://github.com/xklyptwabe/process-simulator/actions/runs/53130392088)
 started automatically on the exact PR head `ab5b9561f5a7b843cb8a2d58d329073adf64d963`
-and passed. The workflow's verification step also passed. GitHub reported
-`CLEAN` and the PR remains open for manual review.
+and passed. The workflow's verification step also passed. After manual
+review, the proposal was squash-merged as [7098f8d](https://github.com/xklyptwabe/process-simulator/commit/7098f8dd5bfac96bf4f58053a1d7a3f88901b171).
+GitHub started [Windows CI on main](https://github.com/xklyptwabe/process-simulator/actions/runs/53131069063).
 
 ## Release rehearsal
 
@@ -114,7 +115,7 @@ only `process-simulator.exe` and `sha256.txt`. Both Windows name fields read
 `Process Simulator`. The build log, checksum file, PowerShell and certutil
 agreed on the **rehearsal executable** SHA-256
 `104a5c7578e902a995b54dbcac275bc322f40550280430546fe2b5f1cb0573af`.
-The binary contained the exact Catalog bytes committed on main.
+The binary contained the exact Catalog bytes at `ae5116b`, before #46 merged.
 
 With empty app data and an unreachable proxy scoped to this process,
 the downloaded app reported a failed refresh. Searching for Celeste
